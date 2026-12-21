@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+
+{% block title %}Auditoría de Operaciones - Inventario Clínico{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-3 px-lg-5 py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <span class="badge bg-dark text-warning rounded-pill px-3 py-1 mb-2 fw-bold" style="font-size: 0.7rem; letter-spacing: 0.5px;">
+                <i class="bi bi-shield-check me-1"></i> HISTORIAL DE ACTIVIDAD Y TRAZABILIDAD
+            </span>
+            <h2 class="fw-bold text-dark mb-1">
+                Auditoría de Operaciones — {% if es_admin_global %}Todas las Clínicas{% else %}{{ clinica.nombre }}{% endif %}
+            </h2>
+            <p class="text-muted small mb-0">Registro detallado de cada <strong>Creación</strong>, <strong>Consulta</strong>, <strong>Modificación</strong> y <strong>Eliminación</strong> realizada en el sistema.</p>
+        </div>
+
+        <button type="button" onclick="window.print()" class="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm text-nowrap">
+            <i class="bi bi-printer me-1"></i> Exportar / Imprimir Historial
+        </button>
+    </div>
+
+    <!-- Tarjetas de Resumen Clicables como Filtro Rápido -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <a href="?operacion=INSERT{% if clinica_filtro %}&clinica={{ clinica_filtro }}{% endif %}" class="text-decoration-none">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-success border-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-success-subtle text-success rounded-pill px-2">Creación</span>
+                        <i class="bi bi-plus-circle-fill text-success"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-0">{{ total_insert }}</h2>
+                    <span class="text-muted small">Nuevos registros ingresados</span>
+                </div>
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a href="?operacion=SELECT{% if clinica_filtro %}&clinica={{ clinica_filtro }}{% endif %}" class="text-decoration-none">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-info border-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-info-subtle text-info-emphasis rounded-pill px-2">Consulta</span>
+                        <i class="bi bi-eye-fill text-info"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-0">{{ total_select }}</h2>
+                    <span class="text-muted small">Revisiones y lecturas</span>
+                </div>
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a href="?operacion=UPDATE{% if clinica_filtro %}&clinica={{ clinica_filtro }}{% endif %}" class="text-decoration-none">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-warning border-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2">Modificación</span>
+                        <i class="bi bi-pencil-square text-warning"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-0">{{ total_update }}</h2>
+                    <span class="text-muted small">Cambios con respaldo previo</span>
+                </div>
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a href="?operacion=DELETE{% if clinica_filtro %}&clinica={{ clinica_filtro }}{% endif %}" class="text-decoration-none">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-danger border-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-danger-subtle text-danger rounded-pill px-2">Eliminación</span>
+                        <i class="bi bi-trash3-fill text-danger"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-0">{{ total_delete }}</h2>
+                    <span class="text-muted small">Registros eliminados</span>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros Combinados -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
+        <form method="GET" action="{% url 'auditoria' %}" class="row g-2 align-items-center">
+            <div class="col-6 col-md-2">
+                <select name="operacion" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las acciones</option>
+                    <option value="INSERT" {% if operacion_filtro == 'INSERT' %}selected{% endif %}>Creación</option>
+                    <option value="SELECT" {% if operacion_filtro == 'SELECT' %}selected{% endif %}>Consulta</option>
+                    <option value="UPDATE" {% if operacion_filtro == 'UPDATE' %}selected{% endif %}>Modificación</option>
+                    <option value="DELETE" {% if operacion_filtro == 'DELETE' %}selected{% endif %}>Eliminación</option>
+                </select>
+            </div>
+
+            {% if es_admin_global %}
+            <div class="col-6 col-md-2">
+                <select name="clinica" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las Clínicas</option>
+                    {% for c in clinicas %}
+                        <option value="{{ c.id }}" {% if clinica_filtro == c.id|stringformat:"s" %}selected{% endif %}>{{ c.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="col-6 col-md-2">
+                <select name="seccion" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las secciones</option>
+                    {% for sec in secciones_disponibles %}
+                        <option value="{{ sec }}" {% if seccion_filtro == sec %}selected{% endif %}>{{ sec }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <input type="date" name="fecha" value="{{ fecha_filtro }}" class="form-control form-control-sm rounded-pill px-3" title="Filtrar por fecha exacta">
+            </div>
+
+            <div class="col-12 col-md-2">
+                <input type="text" name="q" value="{{ busqueda }}" class="form-control form-control-sm rounded-pill px-3" placeholder="Usuario o detalle...">
+            </div>
+
+            <div class="col-12 col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold flex-grow-1">Filtrar</button>
+                <a href="{% url 'auditoria' %}" class="btn btn-outline-secondary btn-sm rounded-circle" title="Limpiar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tabla Paginada -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-uppercase small">
+                    <tr>
+                        <th>Fecha y Hora</th>
+                        <th>Acción</th>
+                        <th>Sección</th>
+                        <th>Clínica</th>
+                        <th>Responsable</th>
+                        <th>Descripción del Movimiento</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reg in registros %}
+                    <tr>
+                        <td class="text-muted small text-nowrap">{{ reg.fecha_hora|date:"d/m/Y H:i:s" }}</td>
+                        <td class="text-nowrap">
+                            {% if reg.operacion == 'INSERT' %}
+                                <span class="badge bg-success rounded-pill px-3">Creación</span>
+                            {% elif reg.operacion == 'SELECT' %}
+                                <span class="badge bg-info text-dark rounded-pill px-3">Consulta</span>
+                            {% elif reg.operacion == 'UPDATE' %}
+                                <span class="badge bg-warning text-dark rounded-pill px-3">Modificación</span>
+                            {% elif reg.operacion == 'DELETE' %}
+                                <span class="badge bg-danger rounded-pill px-3">Eliminación</span>
+                            {% endif %}
+                        </td>
+                        <td class="fw-bold text-dark small">{{ reg.tabla_afectada }}</td>
+                        <td class="text-nowrap">
+                            <span class="badge bg-light text-dark border">{{ reg.clinica.nombre|default:"Sistema Global" }}</span>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark small">{{ reg.usuario_nombre }}</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">{{ reg.cargo_usuario }}</div>
+                        </td>
+                        <td class="small text-dark">{{ reg.detalle }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-5">
+                            No se encontraron registros con los filtros aplicados.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% include 'paginacion.html' %}
+    </div>
+</div>
+{% endblock %}

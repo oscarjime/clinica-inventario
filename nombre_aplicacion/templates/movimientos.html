@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+
+{% block title %}Movimientos de Inventario - Inventario Clínico{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-3 px-lg-5 py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-0">Movimientos de Stock</h2>
+            <p class="text-muted small mb-0">Historial detallado de ingresos, egresos por uso clínico y ajustes de inventario.</p>
+        </div>
+
+        {% if perfil.jerarquia <= 4 or es_admin_global %}
+        <button type="button" class="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modalNuevoMovimiento">
+            <i class="bi bi-plus-lg me-1"></i> Registrar Movimiento
+        </button>
+        {% endif %}
+    </div>
+
+    <!-- Barra de Filtros Combinados -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
+        <form method="GET" action="{% url 'movimientos' %}" class="row g-2 align-items-center">
+            <div class="col-6 col-md-2">
+                <select name="tipo" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todos los tipos</option>
+                    <option value="INGRESO" {% if tipo_filtro == 'INGRESO' %}selected{% endif %}>Ingreso (+)</option>
+                    <option value="EGRESO" {% if tipo_filtro == 'EGRESO' %}selected{% endif %}>Egreso / Uso (-)</option>
+                    <option value="AJUSTE" {% if tipo_filtro == 'AJUSTE' %}selected{% endif %}>Ajuste (=)</option>
+                </select>
+            </div>
+
+            {% if es_admin_global %}
+            <div class="col-6 col-md-2">
+                <select name="clinica" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las Clínicas</option>
+                    {% for c in clinicas %}
+                        <option value="{{ c.id }}" {% if clinica_filtro == c.id|stringformat:"s" %}selected{% endif %}>{{ c.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="col-6 col-md-2">
+                <input type="date" name="fecha" value="{{ fecha_filtro }}" class="form-control form-control-sm rounded-pill px-3" title="Filtrar por fecha">
+            </div>
+
+            <div class="col-6 col-md-4">
+                <input type="text" name="q" value="{{ busqueda }}" class="form-control form-control-sm rounded-pill px-3" placeholder="Buscar por insumo, código, motivo o usuario...">
+            </div>
+
+            <div class="col-12 col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold flex-grow-1">Filtrar</button>
+                <a href="{% url 'movimientos' %}" class="btn btn-outline-secondary btn-sm rounded-circle" title="Limpiar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tabla de Movimientos Paginada -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-uppercase small">
+                    <tr>
+                        <th>Fecha y Hora</th>
+                        {% if es_admin_global %}<th>Clínica</th>{% endif %}
+                        <th>Insumo</th>
+                        <th class="text-center">Operación</th>
+                        <th class="text-center">Cantidad</th>
+                        <th>Lote / Vencimiento</th>
+                        <th>Motivo</th>
+                        <th>Responsable</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mov in movimientos %}
+                    <tr>
+                        <td class="text-muted small text-nowrap">{{ mov.fecha_registro|date:"d/m/Y H:i" }}</td>
+                        {% if es_admin_global %}
+                        <td class="text-nowrap">
+                            <span class="badge bg-info-subtle text-dark border">{{ mov.producto.clinica.nombre }}</span>
+                        </td>
+                        {% endif %}
+                        <td>
+                            <div class="fw-bold text-dark">{{ mov.producto.nombre }}</div>
+                            <span class="text-muted small">{{ mov.producto.codigo }}</span>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            {% if mov.tipo_movimiento == 'INGRESO' %}
+                                <span class="badge bg-success-subtle text-success rounded-pill px-3">Ingreso (+)</span>
+                            {% elif mov.tipo_movimiento == 'EGRESO' %}
+                                <span class="badge bg-danger-subtle text-danger rounded-pill px-3">Egreso (-)</span>
+                            {% else %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-3">Ajuste (=)</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center fw-bold text-dark text-nowrap">
+                            {{ mov.cantidad }} <span class="text-muted fw-normal small">{{ mov.producto.unidad_medida }}</span>
+                        </td>
+                        <td class="small text-muted text-nowrap">
+                            {% if mov.numero_lote %}Lote: {{ mov.numero_lote }}{% endif %}
+                            {% if mov.fecha_vencimiento %}
+                                <div>Vence: {{ mov.fecha_vencimiento|date:"d/m/Y" }}</div>
+                            {% endif %}
+                            {% if not mov.numero_lote and not mov.fecha_vencimiento %}-{% endif %}
+                        </td>
+                        <td class="small text-dark">{{ mov.motivo|default:"Sin observación" }}</td>
+                        <td class="small text-muted text-nowrap">
+                            {{ mov.usuario.first_name|default:mov.usuario.username }} {{ mov.usuario.last_name }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">
+                            No se encontraron movimientos con los filtros aplicados.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% include 'paginacion.html' %}
+    </div>
+</div>
+
+<!-- MODAL REGISTRAR MOVIMIENTO -->
+{% if perfil.jerarquia <= 4 or es_admin_global %}
+<div class="modal fade" id="modalNuevoMovimiento" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <h4 class="modal-title fw-bold text-dark">Registrar Movimiento de Stock</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'movimientos' %}">
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold text-muted">Insumo Clínico <span class="text-danger">*</span></label>
+                            <select name="producto_id" class="form-select rounded-pill px-3" required>
+                                <option value="">Seleccionar insumo...</option>
+                                {% for p in productos %}
+                                    <option value="{{ p.id }}">
+                                        {% if es_admin_global %}[{{ p.clinica.nombre }}] {% endif %}[{{ p.codigo }}] {{ p.nombre }} (Disponible: {{ p.stock_actual }} {{ p.unidad_medida }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Tipo de Operación <span class="text-danger">*</span></label>
+                            <select name="tipo_movimiento" class="form-select rounded-pill px-3" required>
+                                <option value="EGRESO">Egreso / Uso Clínico (-)</option>
+                                {% if perfil.jerarquia <= 3 or es_admin_global %}
+                                <option value="INGRESO">Ingreso / Reposición (+)</option>
+                                <option value="AJUSTE">Ajuste de Inventario (=)</option>
+                                {% endif %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Cantidad <span class="text-danger">*</span></label>
+                            <input type="number" name="cantidad" class="form-control rounded-pill px-3" min="0" placeholder="Ej: 5" required>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">N° Lote (Opcional)</label>
+                            <input type="text" name="numero_lote" class="form-control rounded-pill px-3" placeholder="Ej: L-2026A">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Fecha Vencimiento (Opcional)</label>
+                            <input type="date" name="fecha_vencimiento" class="form-control rounded-pill px-3">
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Motivo u Observación</label>
+                            <input type="text" name="motivo" class="form-control rounded-pill px-3" placeholder="Ej: Atención box 2 / Recepción factura 4412">
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Guardar Movimiento</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

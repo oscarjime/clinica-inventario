@@ -1,0 +1,504 @@
+{% extends 'base.html' %}
+
+{% block title %}Insumos Clínicos - Inventario{% endblock %}
+
+{% block extra_css %}
+<style>
+    #tablaProductos th,
+    #tablaProductos td {
+        padding: 0.65rem 0.55rem !important;
+        vertical-align: middle;
+    }
+    #tablaProductos .btn-sm {
+        padding: 0.35rem 0.7rem !important;
+        font-size: 0.72rem !important;
+        letter-spacing: 0.3px !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-3 px-lg-5 py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-0">Insumos Clínicos</h2>
+            <p class="text-muted small mb-0">Control de existencias, vencimientos y uso diario.</p>
+        </div>
+
+        {% if perfil.jerarquia <= 3 or es_admin_global %}
+        <button class="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modalNuevoProducto">
+            <i class="bi bi-plus-lg me-1"></i> Nuevo Insumo
+        </button>
+        {% endif %}
+    </div>
+
+    <!-- Barra de Filtros Avanzados (filtra en toda la base de datos paginada) -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
+        <form method="GET" action="{% url 'productos' %}" class="row g-2 align-items-center">
+            {% if es_admin_global %}
+            <div class="col-6 col-md-2">
+                <select name="clinica" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las Clínicas</option>
+                    {% for c in clinicas %}
+                        <option value="{{ c.id }}" {% if clinica_filtro == c.id|stringformat:"s" %}selected{% endif %}>{{ c.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="col-6 col-md-3">
+                <select name="categoria" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las categorías</option>
+                    {% for cat in categorias %}
+                        <option value="{{ cat.id }}" {% if categoria_filtro == cat.id|stringformat:"s" %}selected{% endif %}>{{ cat.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <select name="estado" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todos los estados</option>
+                    <option value="disponible" {% if estado_filtro == 'disponible' %}selected{% endif %}>Disponible</option>
+                    <option value="critico" {% if estado_filtro == 'critico' %}selected{% endif %}>Stock Crítico</option>
+                    <option value="inactivo" {% if estado_filtro == 'inactivo' %}selected{% endif %}>Inactivo</option>
+                </select>
+            </div>
+
+            <div class="col-6 col-md-3">
+                <input type="text" name="q" value="{{ busqueda }}" class="form-control form-control-sm rounded-pill px-3" placeholder="Buscar por código o nombre...">
+            </div>
+
+            <div class="col-12 col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold flex-grow-1">Filtrar</button>
+                <a href="{% url 'productos' %}" class="btn btn-outline-secondary btn-sm rounded-circle" title="Limpiar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tabla de Productos Compacta y Paginada -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0" id="tablaProductos">
+                <thead class="table-light text-uppercase small">
+                    <tr>
+                        {% if es_admin_global %}<th>Clínica</th>{% endif %}
+                        <th>Código</th>
+                        <th>Insumo</th>
+                        <th>Categoría</th>
+                        <th class="text-center">Stock / Vencimiento</th>
+                        <th class="text-center">Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for prod in productos %}
+                    <tr>
+                        {% if es_admin_global %}
+                        <td class="text-nowrap"><span class="badge bg-info-subtle text-dark border">{{ prod.clinica.nombre }}</span></td>
+                        {% endif %}
+                        <td class="fw-bold text-muted small text-nowrap">{{ prod.codigo }}</td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ prod.nombre }}</div>
+                            {% if prod.descripcion %}
+                            <div class="text-muted" style="font-size: 0.78rem;">{{ prod.descripcion|truncatechars:50 }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border rounded-pill px-2 text-wrap">{{ prod.categoria.nombre|default:"Insumos Generales y Desechables" }}</span>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <span class="fw-bold {% if prod.es_stock_critico %}text-danger{% else %}text-dark{% endif %}">
+                                {{ prod.stock_actual }}
+                            </span>
+                            <span class="text-muted small">{{ prod.unidad_medida }}</span>
+                            <div class="text-muted" style="font-size: 0.72rem;">
+                                Mín: {{ prod.stock_minimo }}
+                                {% if prod.fecha_vencimiento %}
+                                    · Vence: {{ prod.fecha_vencimiento|date:"d/m/Y" }}
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            {% if not prod.activo %}
+                                <span class="badge bg-secondary rounded-pill px-2">Inactivo</span>
+                            {% elif prod.es_stock_critico %}
+                                <span class="badge bg-danger rounded-pill px-2">Stock Crítico</span>
+                            {% else %}
+                                <span class="badge bg-success-subtle text-success rounded-pill px-2">Disponible</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                {% if perfil.jerarquia <= 4 or es_admin_global %}
+                                <button type="button"
+                                    class="btn btn-sm btn-dark rounded-pill fw-bold text-nowrap"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalUsoRapido"
+                                    onclick="abrirModalUso('{{ prod.id }}', '{{ prod.nombre|escapejs }}', '{{ prod.stock_actual }}', '{{ prod.unidad_medida|escapejs }}')">
+                                    <i class="bi bi-arrow-down-up me-1"></i> Mover
+                                </button>
+                                {% endif %}
+
+                                {% if perfil.jerarquia <= 3 or es_admin_global %}
+                                <button type="button"
+                                    class="btn btn-sm btn-outline-dark rounded-pill fw-bold text-nowrap"
+                                    title="Editar insumo"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalEditarProducto"
+                                    onclick="abrirModalEditar(
+                                        '{{ prod.id }}',
+                                        '{{ prod.codigo|escapejs }}',
+                                        '{{ prod.nombre|escapejs }}',
+                                        '{{ prod.categoria.id|default:'' }}',
+                                        '{{ prod.unidad_medida|escapejs }}',
+                                        '{{ prod.stock_actual }}',
+                                        '{{ prod.stock_minimo }}',
+                                        '{{ prod.fecha_vencimiento|date:'Y-m-d'|default:'' }}',
+                                        '{{ prod.descripcion|default:''|escapejs }}',
+                                        {{ prod.activo|yesno:'true,false' }}
+                                    )">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">
+                            No se encontraron insumos con los filtros aplicados.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% include 'paginacion.html' %}
+    </div>
+</div>
+
+<!-- MODAL RÁPIDO: USAR, AGREGAR O CORREGIR STOCK -->
+<div class="modal fade" id="modalUsoRapido" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <h4 class="modal-title fw-bold text-dark">Mover o Corregir Stock</h4>
+                    <p class="text-muted small mb-0" id="usoProductoNombre">Insumo</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'productos' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="movimiento_rapido">
+                    <input type="hidden" name="producto_id" id="usoProductoId">
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">¿Qué deseas hacer? <span class="text-danger">*</span></label>
+                        <select name="tipo_movimiento" id="usoTipoMovimiento" class="form-select rounded-pill px-3" onchange="actualizarEtiquetaCantidad()">
+                            <option value="EGRESO">Usar / Descontar (-)</option>
+                            {% if perfil.jerarquia <= 3 or es_admin_global %}
+                            <option value="INGRESO">Agregar unidades (+)</option>
+                            <option value="AJUSTE">Corregir cantidad real en bodega (=)</option>
+                            {% endif %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted" id="labelCantidadUso">Cantidad a descontar <span class="text-danger">*</span></label>
+                        <input type="number" name="cantidad" id="inputCantidadUso" class="form-control rounded-pill px-3" min="0" placeholder="Ej: 2" required>
+                        <div class="form-text small" id="usoStockDisponible">Disponible actual: 0</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Motivo o Box (Opcional)</label>
+                        <input type="text" name="motivo" class="form-control rounded-pill px-3" placeholder="Ej: Box 1 / Conteo físico">
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-2 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Confirmar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDITAR INSUMO (CON BOTÓN ELIMINAR) -->
+<div class="modal fade" id="modalEditarProducto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <h4 class="modal-title fw-bold text-dark">Editar Insumo</h4>
+                    <span class="text-muted small" id="editCodigoLabel">Código</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'productos' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="editar">
+                    <input type="hidden" name="producto_id" id="editProductoId">
+
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold text-muted">Nombre del Insumo <span class="text-danger">*</span></label>
+                            <input type="text" name="nombre" id="editNombre" class="form-control rounded-pill px-3" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Fecha de Vencimiento</label>
+                            <input type="date" name="fecha_vencimiento" id="editFechaVencimiento" class="form-control rounded-pill px-3">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Categoría</label>
+                            <select name="categoria" id="editCategoria" class="form-select rounded-pill px-3" required>
+                                {% for cat in categorias %}
+                                    <option value="{{ cat.id }}">{{ cat.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Unidad de Medida</label>
+                            <select name="unidad_medida" id="editUnidad" class="form-select rounded-pill px-3">
+                                <option value="Caja">Caja</option>
+                                <option value="Unidad">Unidad</option>
+                                <option value="Paquete">Paquete</option>
+                                <option value="Frasco">Frasco</option>
+                                <option value="Ampolla">Ampolla</option>
+                                <option value="Tubo">Tubo</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Cantidad Actual en Bodega</label>
+                            <input type="number" name="stock_actual" id="editStockActual" class="form-control rounded-pill px-3" min="0" required>
+                            <div class="form-text small">Modifica este número si hay más o menos unidades físicas.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Alerta Stock Mínimo</label>
+                            <input type="number" name="stock_minimo" id="editStockMinimo" class="form-control rounded-pill px-3" min="0" required>
+                            <div class="form-text small">Avisará cuando queden estas unidades o menos.</div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Nota o Descripción (Opcional)</label>
+                            <input type="text" name="descripcion" id="editDescripcion" class="form-control rounded-pill px-3">
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="activo" id="editActivo">
+                                <label class="form-check-label small fw-bold text-dark" for="editActivo">Insumo habilitado en catálogo</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-danger rounded-pill px-4 fw-bold" onclick="solicitarEliminarDesdeEdicion()">
+                            <i class="bi bi-trash3 me-1"></i> Eliminar Producto
+                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Guardar Cambios</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL VERIFICADOR SIMPLE: ELIMINAR PRODUCTO -->
+<div class="modal fade" id="modalConfirmarEliminarProducto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 p-3 border-top border-danger border-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-danger">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>Confirmar Eliminación
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <p class="text-dark fw-semibold mb-1">¿Estás seguro que deseas eliminar este producto?</p>
+                <div class="alert alert-light border rounded-4 py-2 px-3 small mb-0">
+                    <strong class="text-dark" id="delProductoNombre">Producto</strong>
+                    <div class="text-muted">Se borrará del catálogo y su historial de movimientos asociados.</div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-2">
+                <form method="POST" action="{% url 'productos' %}" class="d-flex gap-2 w-100 justify-content-end">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="eliminar">
+                    <input type="hidden" name="producto_id" id="delProductoId">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">Sí, Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL NUEVO INSUMO (CON CATEGORÍAS SIMPLIFICADAS) -->
+<div class="modal fade" id="modalNuevoProducto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <h4 class="modal-title fw-bold text-dark">Registrar Nuevo Insumo</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'productos' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="crear">
+                    <div class="row g-3">
+                        {% if es_admin_global %}
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Clínica de Destino <span class="text-danger">*</span></label>
+                            <select name="clinica_id" id="nuevoProductoClinica" class="form-select rounded-pill px-3" onchange="actualizarCodigoPorClinica()" required>
+                                {% for c in clinicas %}
+                                    <option value="{{ c.id }}">{{ c.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% endif %}
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Código <span class="text-danger">*</span></label>
+                            <input type="text" name="codigo" id="nuevoProductoCodigo" class="form-control rounded-pill px-3" value="{{ sugerencia_codigo }}" required>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold text-muted">Nombre del Insumo <span class="text-danger">*</span></label>
+                            <input type="text" name="nombre" class="form-control rounded-pill px-3" placeholder="Ej: Guantes de Nitrilo Talla M" required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Categoría <span class="text-danger">*</span></label>
+                            <select name="categoria" class="form-select rounded-pill px-3" required>
+                                <option value="">Seleccionar categoría...</option>
+                                {% for cat in categorias %}
+                                    <option value="{{ cat.id }}">{{ cat.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted">Unidad</label>
+                            <select name="unidad_medida" class="form-select rounded-pill px-3">
+                                <option value="Caja">Caja</option>
+                                <option value="Unidad">Unidad</option>
+                                <option value="Paquete">Paquete</option>
+                                <option value="Frasco">Frasco</option>
+                                <option value="Ampolla">Ampolla</option>
+                                <option value="Tubo">Tubo</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted">Stock Inicial <span class="text-danger">*</span></label>
+                            <input type="number" name="stock_actual" class="form-control rounded-pill px-3" value="0" min="0" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted">Stock Mínimo <span class="text-danger">*</span></label>
+                            <input type="number" name="stock_minimo" class="form-control rounded-pill px-3" value="10" min="1" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted">Vencimiento</label>
+                            <input type="date" name="fecha_vencimiento" class="form-control rounded-pill px-3">
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Nota o Descripción (Opcional)</label>
+                            <input type="text" name="descripcion" class="form-control rounded-pill px-3" placeholder="Ej: Caja x 100 unidades">
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Guardar Insumo</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const codigosPorClinica = {{ codigos_por_clinica|safe }};
+    function actualizarCodigoPorClinica() {
+        const selectClinica = document.getElementById('nuevoProductoClinica');
+        const inputCodigo = document.getElementById('nuevoProductoCodigo');
+        if (selectClinica && inputCodigo) {
+            const cid = selectClinica.value;
+            if (codigosPorClinica[cid]) {
+                inputCodigo.value = codigosPorClinica[cid];
+            }
+        }
+    }
+
+    let stockActualModal = 0;
+    let unidadModal = '';
+
+    function abrirModalUso(id, nombre, stockActual, unidad) {
+        stockActualModal = stockActual;
+        unidadModal = unidad;
+        document.getElementById('usoProductoId').value = id;
+        document.getElementById('usoProductoNombre').textContent = nombre;
+        document.getElementById('usoTipoMovimiento').value = 'EGRESO';
+        document.getElementById('inputCantidadUso').value = '';
+        actualizarEtiquetaCantidad();
+    }
+
+    function actualizarEtiquetaCantidad() {
+        const tipo = document.getElementById('usoTipoMovimiento').value;
+        const label = document.getElementById('labelCantidadUso');
+        const info = document.getElementById('usoStockDisponible');
+
+        if (tipo === 'EGRESO') {
+            label.innerHTML = 'Cantidad a descontar <span class="text-danger">*</span>';
+            info.textContent = `Disponible actual: ${stockActualModal} ${unidadModal}`;
+        } else if (tipo === 'INGRESO') {
+            label.innerHTML = 'Cantidad a agregar <span class="text-danger">*</span>';
+            info.textContent = `Disponible actual: ${stockActualModal} ${unidadModal}`;
+        } else {
+            label.innerHTML = 'Nueva cantidad real en bodega <span class="text-danger">*</span>';
+            info.textContent = `Cantidad anterior registrada: ${stockActualModal} ${unidadModal}`;
+        }
+    }
+
+    let productoEditarActual = { id: '', codigo: '', nombre: '' };
+
+    function abrirModalEditar(id, codigo, nombre, categoriaId, unidad, stockActual, stockMinimo, fechaVenc, descripcion, activo) {
+        productoEditarActual = { id: id, codigo: codigo, nombre: nombre };
+        document.getElementById('editProductoId').value = id;
+        document.getElementById('editCodigoLabel').textContent = 'Código: ' + codigo;
+        document.getElementById('editNombre').value = nombre;
+        document.getElementById('editCategoria').value = categoriaId;
+        document.getElementById('editUnidad').value = unidad;
+        document.getElementById('editStockActual').value = stockActual;
+        document.getElementById('editStockMinimo').value = stockMinimo;
+        document.getElementById('editFechaVencimiento').value = fechaVenc;
+        document.getElementById('editDescripcion').value = descripcion;
+        document.getElementById('editActivo').checked = activo;
+    }
+
+    function solicitarEliminarDesdeEdicion() {
+        document.getElementById('delProductoId').value = productoEditarActual.id;
+        document.getElementById('delProductoNombre').textContent = `${productoEditarActual.codigo} - ${productoEditarActual.nombre}`;
+
+        const modalEditar = bootstrap.Modal.getInstance(document.getElementById('modalEditarProducto'));
+        if (modalEditar) {
+            modalEditar.hide();
+        }
+        const modalConfirmar = new bootstrap.Modal(document.getElementById('modalConfirmarEliminarProducto'));
+        modalConfirmar.show();
+    }
+</script>
+{% endblock %}

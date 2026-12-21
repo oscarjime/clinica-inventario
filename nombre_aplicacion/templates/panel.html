@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard - Inventario Clínico{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    
+    <!-- Encabezado -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-0">Panel de Control</h2>
+            <p class="text-muted small mb-0">Bienvenido/a, {{ user.first_name|default:user.username }}. Estado en tiempo real del inventario clínico.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'movimientos' %}" class="btn btn-outline-dark rounded-pill px-3 py-2 btn-sm fw-bold d-inline-flex align-items-center gap-2">
+                <i class="bi bi-arrow-down-up"></i> Registrar Movimiento
+            </a>
+            <a href="{% url 'ordenes_compra' %}" class="btn btn-dark rounded-pill px-3 py-2 btn-sm fw-bold d-inline-flex align-items-center gap-2 shadow-sm">
+                <i class="bi bi-plus-circle"></i> Nueva Orden
+            </a>
+        </div>
+    </div>
+
+    <!-- Tarjetas Métricas Dinámicas (Base de Datos) -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold text-uppercase">Total Insumos</span>
+                    <div class="bg-light text-dark rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                        <i class="bi bi-box-seam fs-6"></i>
+                    </div>
+                </div>
+                <h3 class="fw-bold text-dark mb-0">{{ total_productos }}</h3>
+                <span class="text-success small fw-semibold mt-2 d-block"><i class="bi bi-check-circle me-1"></i> Catálogo activo</span>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-danger border-4">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold text-uppercase">Stock Crítico </span>
+                    <div class="bg-danger-subtle text-danger rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                        <i class="bi bi-exclamation-triangle fs-6"></i>
+                    </div>
+                </div>
+                <h3 class="fw-bold text-danger mb-0">{{ cantidad_criticos }}</h3>
+                <span class="text-danger small fw-semibold mt-2 d-block"><i class="bi bi-arrow-down-right me-1"></i> Bajo mínimo definido</span>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 border-start border-warning border-4">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold text-uppercase">Por Vencer </span>
+                    <div class="bg-warning-subtle text-warning rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                        <i class="bi bi-clock-history fs-6"></i>
+                    </div>
+                </div>
+                <h3 class="fw-bold text-warning mb-0">{{ vencimientos_proximos.count }}</h3>
+                <span class="text-warning small fw-semibold mt-2 d-block"><i class="bi bi-calendar-event me-1"></i> Lotes registrados</span>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold text-uppercase">Órdenes Pendientes</span>
+                    <div class="bg-light text-dark rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                        <i class="bi bi-cart-check fs-6"></i>
+                    </div>
+                </div>
+                <h3 class="fw-bold text-dark mb-0">{{ ordenes_pendientes }}</h3>
+                <span class="text-muted small fw-semibold mt-2 d-block"><i class="bi bi-truck me-1"></i> En reposición</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sección Doble de Alertas Críticas -->
+    <div class="row g-4 mb-4">
+        
+        <!-- Tabla: Alertas de Bajo Stock  -->
+        <div class="col-12 col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-circle text-danger"></i> Alertas de Bajo Stock
+                    </h5>
+                    <a href="{% url 'productos' %}" class="small text-decoration-none text-dark fw-bold">Ver todos &rarr;</a>
+                </div>
+                
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small">
+                            <tr>
+                                <th>Insumo</th>
+                                <th class="text-center">Disponible</th>
+                                <th class="text-center">Mínimo</th>
+                                <th class="text-end">Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody class="small">
+                            {% for producto in productos_criticos %}
+                            <tr>
+                                <td>
+                                    <div class="fw-bold">{{ producto.nombre }}</div>
+                                    <span class="text-muted extra-small">Cód: {{ producto.codigo }}</span>
+                                </td>
+                                <td class="text-center fw-bold text-danger">{{ producto.stock_actual }} {{ producto.unidad_medida }}</td>
+                                <td class="text-center text-muted">{{ producto.stock_minimo }} {{ producto.unidad_medida }}</td>
+                                <td class="text-end">
+                                    <span class="badge bg-danger rounded-pill px-2 py-1">Urgente</span>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center text-muted py-3">No hay alertas de bajo stock registradas.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla: Alertas de Próximos Vencimientos -->
+        <div class="col-12 col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-clock-history text-warning"></i> Próximos a Vencer
+                    </h5>
+                    <a href="{% url 'movimientos' %}" class="small text-decoration-none text-dark fw-bold">Ver lotes &rarr;</a>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small">
+                            <tr>
+                                <th>Insumo / Lote</th>
+                                <th class="text-center">Vencimiento</th>
+                                <th class="text-center">Cantidad</th>
+                            </tr>
+                        </thead>
+                        <tbody class="small">
+                            {% for mov in vencimientos_proximos %}
+                            <tr>
+                                <td>
+                                    <div class="fw-bold">{{ mov.producto.nombre }}</div>
+                                    <span class="text-muted extra-small">Lote: {{ mov.numero_lote|default:"Sin lote" }}</span>
+                                </td>
+                                <td class="text-center fw-bold text-warning">{{ mov.fecha_vencimiento|date:"d/m/Y" }}</td>
+                                <td class="text-center fw-bold">{{ mov.cantidad }} un.</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="3" class="text-center text-muted py-3">No hay lotes con fecha de vencimiento configurada.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

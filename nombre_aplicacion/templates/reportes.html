@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+
+{% block title %}Reportes e Indicadores - Inventario Clínico{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-3 px-lg-5 py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-0">
+                Reportes de Gestión — {% if es_admin_global %}Consolidado General{% else %}{{ clinica.nombre }}{% endif %}
+            </h2>
+            <p class="text-muted small mb-0">Balance de existencias, alertas de stock crítico y vencimientos próximos.</p>
+        </div>
+
+        <button type="button" onclick="window.print()" class="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm text-nowrap">
+            <i class="bi bi-printer me-1"></i> Imprimir / Guardar PDF
+        </button>
+    </div>
+
+    <!-- Tarjetas de Indicadores -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-dark border-3 h-100">
+                <span class="text-muted small fw-bold text-uppercase">Stock Total Actual</span>
+                <h2 class="fw-bold text-dark mb-0 mt-1">{{ stock_total_unidades }}</h2>
+                <span class="text-muted small">Unidades en bodega</span>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-success border-3 h-100">
+                <span class="text-muted small fw-bold text-uppercase">Total Ingresos</span>
+                <h2 class="fw-bold text-success mb-0 mt-1">+{{ total_ingresos }}</h2>
+                <span class="text-muted small">Unidades recibidas</span>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-primary border-3 h-100">
+                <span class="text-muted small fw-bold text-uppercase">Total Consumos</span>
+                <h2 class="fw-bold text-primary mb-0 mt-1">-{{ total_egresos }}</h2>
+                <span class="text-muted small">Unidades utilizadas</span>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border-top border-danger border-3 h-100">
+                <span class="text-muted small fw-bold text-uppercase">Insumos Críticos</span>
+                <h2 class="fw-bold text-danger mb-0 mt-1">{{ productos_criticos|length }}</h2>
+                <span class="text-muted small">Requieren reposición</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resumen por Categoría y Vencimientos Próximos -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <h5 class="fw-bold text-dark mb-3">Stock por Categoría</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th>Categoría</th>
+                                <th class="text-center">Insumos</th>
+                                <th class="text-end">Unidades Totales</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cat in resumen_categorias %}
+                            <tr>
+                                <td class="fw-semibold text-dark">{{ cat.nombre }}</td>
+                                <td class="text-center text-muted">{{ cat.total_insumos }}</td>
+                                <td class="text-end fw-bold text-dark">{{ cat.stock_acumulado|default:0 }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="3" class="text-center text-muted py-3">Sin categorías registradas.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <h5 class="fw-bold text-dark mb-3">Lotes con Vencimiento Próximo (45 días)</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th>Insumo</th>
+                                <th>Lote</th>
+                                <th class="text-end">Fecha Vencimiento</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for lote in lotes_riesgo %}
+                            <tr>
+                                <td class="fw-semibold text-dark">{{ lote.producto.nombre }}</td>
+                                <td class="text-muted small">{{ lote.numero_lote|default:"S/N" }}</td>
+                                <td class="text-end">
+                                    <span class="badge bg-danger-subtle text-danger rounded-pill px-2">
+                                        {{ lote.fecha_vencimiento|date:"d/m/Y" }}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="3" class="text-center text-muted py-3">Sin lotes próximos a vencer en los siguientes 45 días.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Balance Detallado de Existencias Paginado -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="d-flex justify-content-between align-items-center mb-3 px-1">
+            <h5 class="fw-bold text-dark mb-0">Balance Detallado de Existencias</h5>
+            <span class="text-muted small">Ordenado por menor stock</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-uppercase small">
+                    <tr>
+                        {% if es_admin_global %}<th>Clínica</th>{% endif %}
+                        <th>Código</th>
+                        <th>Insumo Clínico</th>
+                        <th>Categoría</th>
+                        <th class="text-center">Stock Actual</th>
+                        <th class="text-center">Stock Mínimo</th>
+                        <th class="text-center">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for prod in productos %}
+                    <tr>
+                        {% if es_admin_global %}
+                        <td class="text-nowrap"><span class="badge bg-info-subtle text-dark border">{{ prod.clinica.nombre }}</span></td>
+                        {% endif %}
+                        <td class="fw-bold text-muted small text-nowrap">{{ prod.codigo }}</td>
+                        <td class="fw-bold text-dark">{{ prod.nombre }}</td>
+                        <td><span class="badge bg-light text-dark border rounded-pill px-2">{{ prod.categoria.nombre|default:"General" }}</span></td>
+                        <td class="text-center fw-bold {% if prod.es_stock_critico %}text-danger{% else %}text-dark{% endif %}">
+                            {{ prod.stock_actual }} <span class="fw-normal text-muted small">{{ prod.unidad_medida }}</span>
+                        </td>
+                        <td class="text-center text-muted">{{ prod.stock_minimo }}</td>
+                        <td class="text-center text-nowrap">
+                            {% if prod.es_stock_critico %}
+                                <span class="badge bg-danger rounded-pill px-3">Stock Crítico</span>
+                            {% else %}
+                                <span class="badge bg-success-subtle text-success rounded-pill px-3">Óptimo</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">No hay insumos activos registrados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% include 'paginacion.html' %}
+    </div>
+</div>
+{% endblock %}

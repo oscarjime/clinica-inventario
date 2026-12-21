@@ -1,0 +1,417 @@
+{% extends 'base.html' %}
+
+{% block title %}Órdenes de Compra - Inventario Clínico{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-3 px-lg-5 py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-0">Órdenes de Compra</h2>
+            <p class="text-muted small mb-0">Reposición de insumos faltantes, edición de pedidos y exportación en Word (.docx).</p>
+        </div>
+
+        {% if perfil.jerarquia <= 3 or es_admin_global %}
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-primary rounded-pill px-4 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalAutoFaltantes">
+                <i class="bi bi-magic me-1"></i> Detectar Faltantes y Descargar Word
+            </button>
+            <button type="button" class="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaOrden">
+                <i class="bi bi-plus-lg me-1"></i> Nueva Orden Manual
+            </button>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if productos_criticos %}
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4 border-start border-danger border-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+            <div>
+                <h6 class="fw-bold text-danger mb-1">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    {{ productos_criticos|length }} insumo(s) en stock crítico detectados
+                </h6>
+                <p class="text-muted small mb-0">
+                    {% for p in productos_criticos|slice:":5" %}
+                        <span class="badge bg-light text-dark border me-1">{{ p.codigo }} · {{ p.nombre }} ({{ p.stock_actual }}/{{ p.stock_minimo }})</span>
+                    {% endfor %}
+                    {% if productos_criticos|length > 5 %}
+                        <span class="text-muted small">y {{ productos_criticos|length|add:"-5" }} más...</span>
+                    {% endif %}
+                </p>
+            </div>
+            {% if perfil.jerarquia <= 3 or es_admin_global %}
+            <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold text-nowrap" data-bs-toggle="modal" data-bs-target="#modalAutoFaltantes">
+                <i class="bi bi-file-earmark-word me-1"></i> Generar Orden de Faltantes
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Barra de Filtros -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
+        <form method="GET" action="{% url 'ordenes_compra' %}" class="row g-2 align-items-center">
+            <div class="col-6 col-md-3">
+                <select name="estado" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todos los estados</option>
+                    <option value="PENDIENTE" {% if estado_filtro == 'PENDIENTE' %}selected{% endif %}>Pendiente</option>
+                    <option value="ENVIADA" {% if estado_filtro == 'ENVIADA' %}selected{% endif %}>Enviada</option>
+                    <option value="RECIBIDA" {% if estado_filtro == 'RECIBIDA' %}selected{% endif %}>Recibida</option>
+                    <option value="CANCELADA" {% if estado_filtro == 'CANCELADA' %}selected{% endif %}>Cancelada</option>
+                </select>
+            </div>
+
+            {% if es_admin_global %}
+            <div class="col-6 col-md-3">
+                <select name="clinica" class="form-select form-select-sm rounded-pill px-3">
+                    <option value="">Todas las Clínicas</option>
+                    {% for c in clinicas %}
+                        <option value="{{ c.id }}" {% if clinica_filtro == c.id|stringformat:"s" %}selected{% endif %}>{{ c.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="col-12 col-md-4">
+                <input type="text" name="q" value="{{ busqueda }}" class="form-control form-control-sm rounded-pill px-3" placeholder="Buscar por N° orden, proveedor o insumo...">
+            </div>
+
+            <div class="col-12 col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold flex-grow-1">Filtrar</button>
+                <a href="{% url 'ordenes_compra' %}" class="btn btn-outline-secondary btn-sm rounded-circle" title="Limpiar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tabla de Órdenes Paginada -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-uppercase small">
+                    <tr>
+                        <th>N° Orden</th>
+                        {% if es_admin_global %}<th>Clínica</th>{% endif %}
+                        <th>Proveedor</th>
+                        <th>Fecha</th>
+                        <th>Detalle / Insumos</th>
+                        <th class="text-center">Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for oc in ordenes %}
+                    <tr>
+                        <td class="fw-bold text-dark text-nowrap">{{ oc.numero_orden }}</td>
+                        {% if es_admin_global %}
+                        <td class="text-nowrap"><span class="badge bg-info-subtle text-dark border">{{ oc.clinica.nombre }}</span></td>
+                        {% endif %}
+                        <td class="fw-semibold text-dark">{{ oc.proveedor }}</td>
+                        <td class="text-muted small text-nowrap">{{ oc.fecha_emision|date:"d/m/Y" }}</td>
+                        <td class="small text-muted" style="max-width: 320px;">
+                            {{ oc.observaciones|default:"Sin detalle especificado"|truncatechars:85 }}
+                        </td>
+                        <td class="text-center text-nowrap">
+                            {% if oc.estado == 'PENDIENTE' %}
+                                <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill px-3">Pendiente</span>
+                            {% elif oc.estado == 'ENVIADA' %}
+                                <span class="badge bg-primary-subtle text-primary rounded-pill px-3">Enviada</span>
+                            {% elif oc.estado == 'RECIBIDA' %}
+                                <span class="badge bg-success-subtle text-success rounded-pill px-3">Recibida</span>
+                            {% else %}
+                                <span class="badge bg-secondary rounded-pill px-3">Cancelada</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <a href="{% url 'descargar_orden_word' oc.id %}" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold" title="Descargar documento Word">
+                                    <i class="bi bi-file-earmark-word me-1"></i> Word
+                                </a>
+
+                                {% if perfil.jerarquia <= 3 or es_admin_global %}
+                                <button type="button"
+                                    class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalEditarOrden"
+                                    onclick="abrirModalEditarOrden(
+                                        '{{ oc.id }}',
+                                        '{{ oc.numero_orden|escapejs }}',
+                                        '{{ oc.clinica.id }}',
+                                        '{{ oc.proveedor|escapejs }}',
+                                        '{{ oc.estado }}',
+                                        '{{ oc.observaciones|default:''|escapejs }}'
+                                    )">
+                                    <i class="bi bi-pencil-square me-1"></i> Editar
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">
+                            No hay órdenes de compra con los filtros aplicados.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% include 'paginacion.html' %}
+    </div>
+</div>
+
+<!-- MODAL 1: DETECTAR TODOS LOS INSUMOS FALTANTES Y GENERAR WORD -->
+<div class="modal fade" id="modalAutoFaltantes" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <h4 class="modal-title fw-bold text-dark">
+                        <i class="bi bi-magic text-primary me-1"></i> Orden Automática de Insumos Faltantes
+                    </h4>
+                    <p class="text-muted small mb-0">Detecta todos los productos bajo stock mínimo, permite editarlos y descarga el Word institucional.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'ordenes_compra' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="crear">
+                    <input type="hidden" name="descargar_word" value="1">
+
+                    <div class="row g-3">
+                        {% if es_admin_global %}
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Clínica Solicitante <span class="text-danger">*</span></label>
+                            <select name="clinica_id" id="autoClinicaSelect" class="form-select rounded-pill px-3" onchange="cargarFaltantesEnModal('autoClinicaSelect', 'autoObservaciones')" required>
+                                {% for c in clinicas %}
+                                    <option value="{{ c.id }}">{{ c.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% else %}
+                        <input type="hidden" id="autoClinicaSelect" value="{{ clinica_actual.id }}">
+                        {% endif %}
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Número de Orden <span class="text-danger">*</span></label>
+                            <input type="text" name="numero_orden" class="form-control rounded-pill px-3" value="{{ sugerencia_oc }}" required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Proveedor <span class="text-danger">*</span></label>
+                            <input type="text" name="proveedor" class="form-control rounded-pill px-3" value="Dental Chile S.A." placeholder="Ej: Dental Chile S.A." required>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-muted mb-0">Lista de Insumos Faltantes Detectados (Editable)</label>
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-0" onclick="cargarFaltantesEnModal('autoClinicaSelect', 'autoObservaciones')">
+                                    <i class="bi bi-arrow-clockwise me-1"></i> Recargar Faltantes
+                                </button>
+                            </div>
+                            <textarea name="observaciones" id="autoObservaciones" rows="7" class="form-control rounded-4 p-3 small" required></textarea>
+                            <div class="form-text small">Puedes modificar cantidades, borrar líneas o agregar notas antes de guardar y descargar el Word.</div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">
+                            <i class="bi bi-file-earmark-word me-1"></i> Guardar y Descargar Word (.docx)
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: NUEVA ORDEN DE COMPRA MANUAL -->
+<div class="modal fade" id="modalNuevaOrden" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <h4 class="modal-title fw-bold text-dark">Nueva Orden de Compra</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'ordenes_compra' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="crear">
+
+                    <div class="row g-3">
+                        {% if es_admin_global %}
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Clínica <span class="text-danger">*</span></label>
+                            <select name="clinica_id" id="manualClinicaSelect" class="form-select rounded-pill px-3" required>
+                                {% for c in clinicas %}
+                                    <option value="{{ c.id }}">{{ c.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% else %}
+                        <input type="hidden" id="manualClinicaSelect" value="{{ clinica_actual.id }}">
+                        {% endif %}
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Número de Orden <span class="text-danger">*</span></label>
+                            <input type="text" name="numero_orden" class="form-control rounded-pill px-3" value="{{ sugerencia_oc }}" required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Proveedor <span class="text-danger">*</span></label>
+                            <input type="text" name="proveedor" class="form-control rounded-pill px-3" placeholder="Nombre del proveedor" required>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-muted mb-0">Detalle de Insumos y Cantidades</label>
+                                <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-0" onclick="cargarFaltantesEnModal('manualClinicaSelect', 'manualObservaciones')">
+                                    <i class="bi bi-magic me-1"></i> Insertar todos los faltantes
+                                </button>
+                            </div>
+                            <textarea name="observaciones" id="manualObservaciones" rows="6" class="form-control rounded-4 p-3 small" placeholder="Escribe los insumos o presiona 'Insertar todos los faltantes'..." required></textarea>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="descargar_word" value="1" id="checkDescargarWordManual" checked>
+                                <label class="form-check-label small fw-bold text-dark" for="checkDescargarWordManual">
+                                    Descargar documento Word (.docx) automáticamente al guardar
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Generar Orden</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: EDITAR ORDEN DE COMPRA -->
+<div class="modal fade" id="modalEditarOrden" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <h4 class="modal-title fw-bold text-dark">Editar Orden de Compra</h4>
+                    <span class="text-muted small" id="editOcTitulo">N° Orden</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'ordenes_compra' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="editar">
+                    <input type="hidden" name="orden_id" id="editOcId">
+
+                    <div class="row g-3">
+                        {% if es_admin_global %}
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Clínica Solicitante</label>
+                            <select name="clinica_id" id="editOcClinica" class="form-select rounded-pill px-3">
+                                {% for c in clinicas %}
+                                    <option value="{{ c.id }}">{{ c.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% else %}
+                        <input type="hidden" id="editOcClinica" value="{{ clinica_actual.id }}">
+                        {% endif %}
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Estado de la Orden</label>
+                            <select name="estado" id="editOcEstado" class="form-select rounded-pill px-3">
+                                <option value="PENDIENTE">Pendiente de Envío</option>
+                                <option value="ENVIADA">Enviada a Proveedor</option>
+                                <option value="RECIBIDA">Recibida en Bodega</option>
+                                <option value="CANCELADA">Cancelada</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Proveedor <span class="text-danger">*</span></label>
+                            <input type="text" name="proveedor" id="editOcProveedor" class="form-control rounded-pill px-3" required>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-muted mb-0">Insumos y Observaciones (Editable)</label>
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-0" onclick="cargarFaltantesEnModal('editOcClinica', 'editOcObservaciones')">
+                                    <i class="bi bi-magic me-1"></i> Actualizar con Faltantes Actuales
+                                </button>
+                            </div>
+                            <textarea name="observaciones" id="editOcObservaciones" rows="7" class="form-control rounded-4 p-3 small" required></textarea>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="descargar_word" value="1" id="checkWordEditar">
+                                <label class="form-check-label small fw-bold text-dark" for="checkWordEditar">
+                                    Descargar Word (.docx) actualizado al guardar cambios
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Guardar Cambios</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const faltantesPorClinica = {{ faltantes_por_clinica|safe }};
+
+    function cargarFaltantesEnModal(selectClinicaId, textareaId) {
+        const elClinica = document.getElementById(selectClinicaId);
+        const elTextarea = document.getElementById(textareaId);
+        if (!elClinica || !elTextarea) return;
+
+        const cid = elClinica.value;
+        const lista = faltantesPorClinica[cid] || '';
+        if (lista) {
+            elTextarea.value = `Reposición de insumos faltantes bajo stock mínimo:\n${lista}`;
+        } else {
+            elTextarea.value = 'No se detectan insumos bajo stock mínimo en esta clínica actualmente.';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const modalAuto = document.getElementById('modalAutoFaltantes');
+        if (modalAuto) {
+            modalAuto.addEventListener('show.bs.modal', function () {
+                cargarFaltantesEnModal('autoClinicaSelect', 'autoObservaciones');
+            });
+        }
+    });
+
+    function abrirModalEditarOrden(id, numeroOrden, clinicaId, proveedor, estado, observaciones) {
+        document.getElementById('editOcId').value = id;
+        document.getElementById('editOcTitulo').textContent = 'Orden N° ' + numeroOrden;
+        const selClinica = document.getElementById('editOcClinica');
+        if (selClinica && selClinica.tagName === 'SELECT') {
+            selClinica.value = clinicaId;
+        }
+        document.getElementById('editOcProveedor').value = proveedor;
+        document.getElementById('editOcEstado').value = estado;
+        document.getElementById('editOcObservaciones').value = observaciones;
+        document.getElementById('checkWordEditar').checked = false;
+    }
+</script>
+{% endblock %}

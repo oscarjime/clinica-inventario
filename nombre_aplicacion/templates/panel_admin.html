@@ -1,0 +1,342 @@
+{% extends 'base.html' %}
+
+{% block title %}Administración General - Inventario Clínico{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-3 px-lg-5 py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-0">Administración General</h2>
+            <p class="text-muted small mb-0">Gestión multi-sede, control de cuentas institucionales y supervisión global.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-dark rounded-pill px-4 py-2 fw-bold" data-bs-toggle="modal" data-bs-target="#modalNuevaClinica">
+                <i class="bi bi-building-add me-1"></i> Nueva Sede
+            </button>
+            <button class="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalCrearUsuario">
+                <i class="bi bi-person-plus-fill me-1"></i> Crear Usuario
+            </button>
+        </div>
+    </div>
+
+    <!-- Indicadores Globales -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <span class="text-muted small fw-bold text-uppercase">Sedes Clínicas</span>
+                <h3 class="fw-bold text-dark mb-0 mt-1">{{ total_clinicas }}</h3>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <span class="text-muted small fw-bold text-uppercase">Usuarios Activos</span>
+                <h3 class="fw-bold text-dark mb-0 mt-1">{{ total_usuarios }}</h3>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <span class="text-muted small fw-bold text-uppercase">Total Insumos</span>
+                <h3 class="fw-bold text-dark mb-0 mt-1">{{ total_productos }}</h3>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                <span class="text-muted small fw-bold text-uppercase">Stock Crítico</span>
+                <h3 class="fw-bold text-danger mb-0 mt-1">{{ cantidad_criticos }}</h3>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gestión de Personal y Permisos -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
+        <h5 class="fw-bold text-dark mb-3">Personal y Control de Acceso</h5>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-uppercase small">
+                    <tr>
+                        <th>Funcionario</th>
+                        <th>Correo Institucional</th>
+                        <th>Sede Asignada</th>
+                        <th>Cargo / Jerarquía</th>
+                        <th class="text-center">Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in usuarios %}
+                    <tr>
+                        <td class="fw-bold text-dark">{{ u.first_name }} {{ u.last_name }}</td>
+                        <td class="text-muted small">{{ u.email|default:u.username }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ u.perfil.clinica.nombre|default:"Todas" }}</span></td>
+                        <td class="small">{{ u.perfil.get_jerarquia_display|default:"Administrador General" }}</td>
+                        <td class="text-center">
+                            {% if u.is_active %}
+                                <span class="badge bg-success-subtle text-success rounded-pill px-2">Activo</span>
+                            {% else %}
+                                <span class="badge bg-danger-subtle text-danger rounded-pill px-2">Bloqueado</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if not u.is_superuser %}
+                            <button class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalEditarUsuario"
+                                    onclick="abrirEditarUsuario('{{ u.id }}', '{{ u.first_name|escapejs }} {{ u.last_name|escapejs }}', '{{ u.perfil.clinica.id|default:'' }}', '{{ u.perfil.jerarquia|default:3 }}', {{ u.is_active|yesno:'true,false' }})">
+                                Permisos
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalEliminarUsuario"
+                                    onclick="abrirEliminarUsuario('{{ u.id }}', '{{ u.first_name|escapejs }} {{ u.last_name|escapejs }}')">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                            {% else %}
+                            <span class="text-muted small">Cuenta Principal</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CREAR USUARIO CON REGLAS ESTRICTAS DE CONTRASEÑA -->
+<div class="modal fade" id="modalCrearUsuario" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <h4 class="modal-title fw-bold text-dark">Crear Cuenta Institucional</h4>
+                    <p class="text-muted small mb-0">El correo institucional se generará automáticamente según la clínica asignada.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'panel_admin' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="crear_usuario_admin">
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Nombre <span class="text-danger">*</span></label>
+                            <input type="text" name="first_name" class="form-control rounded-pill px-3" placeholder="Ej: Camila" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Apellido <span class="text-danger">*</span></label>
+                            <input type="text" name="last_name" class="form-control rounded-pill px-3" placeholder="Ej: Rojas" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Clínica Asignada <span class="text-danger">*</span></label>
+                            <select name="clinica_id" class="form-select rounded-pill px-3" required>
+                                {% for c in clinicas %}
+                                    <option value="{{ c.id }}">{{ c.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Cargo / Nivel de Acceso <span class="text-danger">*</span></label>
+                            <select name="jerarquia" class="form-select rounded-pill px-3" required>
+                                <option value="2">Director / Jefe de Clínica</option>
+                                <option value="3" selected>Encargado de Bodega / Inventario</option>
+                                <option value="4">Personal Clínico (Odontólogo / Asistente)</option>
+                                <option value="5">Auditor (Solo Lectura)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Teléfono (8 dígitos)</label>
+                            <input type="text" name="telefono" maxlength="8" class="form-control rounded-pill px-3" placeholder="Ej: 98765432">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Contraseña Segura <span class="text-danger">*</span></label>
+                            <input type="password"
+                                   name="password"
+                                   id="inputPasswordNuevaCuenta"
+                                   class="form-control rounded-pill px-3"
+                                   minlength="10"
+                                   pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[\W_]).{10,}"
+                                   title="Mínimo 10 caracteres, incluyendo mayúscula, minúscula, número y símbolo (ej: Clinica2026!)"
+                                   placeholder="Ej: Clinica2026!"
+                                   onkeyup="validarReglasPassword()"
+                                   required>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="bg-light rounded-4 p-3 border small">
+                                <div class="fw-bold text-dark mb-1">Requisitos obligatorios de contraseña:</div>
+                                <div class="row g-1 text-muted" style="font-size: 0.78rem;">
+                                    <div class="col-sm-6" id="reglaLen"><i class="bi bi-circle me-1"></i> Mínimo 10 caracteres</div>
+                                    <div class="col-sm-6" id="reglaMay"><i class="bi bi-circle me-1"></i> Al menos 1 mayúscula (A-Z)</div>
+                                    <div class="col-sm-6" id="reglaMin"><i class="bi bi-circle me-1"></i> Al menos 1 minúscula (a-z)</div>
+                                    <div class="col-sm-6" id="reglaNum"><i class="bi bi-circle me-1"></i> Al menos 1 número (0-9)</div>
+                                    <div class="col-12" id="reglaEsp"><i class="bi bi-circle me-1"></i> Al menos 1 carácter especial (@, #, $, !, ., *)</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Crear Usuario</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDITAR PERMISOS USUARIO -->
+<div class="modal fade" id="modalEditarUsuario" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark" id="editUserTitulo">Permisos de Usuario</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'panel_admin' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="actualizar_usuario">
+                    <input type="hidden" name="user_id" id="editUserId">
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Sede Asignada</label>
+                        <select name="clinica_id" id="editUserClinica" class="form-select rounded-pill px-3">
+                            {% for c in clinicas %}
+                                <option value="{{ c.id }}">{{ c.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Cargo</label>
+                        <select name="jerarquia" id="editUserJerarquia" class="form-select rounded-pill px-3">
+                            <option value="1">Administrador General</option>
+                            <option value="2">Director / Jefe de Clínica</option>
+                            <option value="3">Encargado de Bodega / Inventario</option>
+                            <option value="4">Personal Clínico</option>
+                            <option value="5">Auditor (Solo Lectura)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="editUserActivo">
+                        <label class="form-check-label small fw-bold text-dark" for="editUserActivo">Cuenta habilitada para iniciar sesión</label>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL ELIMINAR USUARIO -->
+<div class="modal fade" id="modalEliminarUsuario" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 p-3 border-top border-danger border-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-danger">Eliminar Usuario</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <p class="small text-dark mb-2">Estás por eliminar permanentemente a <strong id="delUserNombre"></strong>. Escribe <strong>ELIMINAR</strong> para confirmar:</p>
+                <form method="POST" action="{% url 'panel_admin' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="eliminar_usuario">
+                    <input type="hidden" name="user_id" id="delUserId">
+                    <input type="text" name="confirmacion_texto" class="form-control rounded-pill px-3 mb-3" placeholder="Escribe ELIMINAR" required>
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">Eliminar Definitivamente</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL NUEVA SEDE -->
+<div class="modal fade" id="modalNuevaClinica" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 p-3">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark">Registrar Nueva Sede Clínica</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <form method="POST" action="{% url 'panel_admin' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="crear_clinica">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Nombre de la Clínica <span class="text-danger">*</span></label>
+                        <input type="text" name="nombre" class="form-control rounded-pill px-3" placeholder="Ej: Clínica San Pedro" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">RUT Institucional</label>
+                        <input type="text" name="rut" class="form-control rounded-pill px-3" placeholder="Ej: 76.111.222-3">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Dirección</label>
+                        <input type="text" name="direccion" class="form-control rounded-pill px-3">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Teléfono de Contacto</label>
+                        <input type="text" name="telefono_contacto" class="form-control rounded-pill px-3">
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Guardar Sede</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function abrirEditarUsuario(id, nombre, clinicaId, jerarquia, activo) {
+        document.getElementById('editUserId').value = id;
+        document.getElementById('editUserTitulo').textContent = 'Permisos: ' + nombre;
+        document.getElementById('editUserClinica').value = clinicaId;
+        document.getElementById('editUserJerarquia').value = jerarquia;
+        document.getElementById('editUserActivo').checked = activo;
+    }
+
+    function abrirEliminarUsuario(id, nombre) {
+        document.getElementById('delUserId').value = id;
+        document.getElementById('delUserNombre').textContent = nombre;
+    }
+
+    function validarReglasPassword() {
+        const val = document.getElementById('inputPasswordNuevaCuenta').value;
+        const reglas = [
+            { id: 'reglaLen', ok: val.length >= 10 },
+            { id: 'reglaMay', ok: /[A-Z]/.test(val) },
+            { id: 'reglaMin', ok: /[a-z]/.test(val) },
+            { id: 'reglaNum', ok: /\d/.test(val) },
+            { id: 'reglaEsp', ok: /[!@#$%^&*(),.?":{}|<>_\-\+\=]/.test(val) }
+        ];
+        reglas.forEach(r => {
+            const el = document.getElementById(r.id);
+            if (r.ok) {
+                el.classList.remove('text-muted');
+                el.classList.add('text-success', 'fw-bold');
+                el.querySelector('i').className = 'bi bi-check-circle-fill me-1';
+            } else {
+                el.classList.remove('text-success', 'fw-bold');
+                el.classList.add('text-muted');
+                el.querySelector('i').className = 'bi bi-circle me-1';
+            }
+        });
+    }
+</script>
+{% endblock %}
